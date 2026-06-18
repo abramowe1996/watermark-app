@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#0f1115" />
+<link rel="manifest" href="manifest.json" />
+<title>Watermark Studio — фото и видео</title>
+<style>
+  :root { --bg:#0f1115; --panel:#1a1d24; --border:#2a2f3a; --text:#e8eaed; --muted:#9aa3b2; --accent:#4f8cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:16px 22px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:10px; }
+  header h1 { font-size:17px; margin:0; }
+  .wrap { display:grid; grid-template-columns:340px 1fr; min-height:calc(100vh - 57px); }
+  .panel { padding:16px; border-right:1px solid var(--border); overflow-y:auto; max-height:calc(100vh - 57px); }
+  .stage { padding:18px; display:flex; flex-direction:column; gap:12px; align-items:center; }
+  .group { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:14px; }
+  .group h3 { margin:0 0 10px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+  label { display:block; font-size:12px; margin:9px 0 4px; color:var(--muted); }
+  input[type=text],select { width:100%; padding:8px 10px; background:#0d1016; border:1px solid var(--border); color:var(--text); border-radius:8px; }
+  input[type=range] { width:100%; }
+  input[type=color] { width:100%; height:34px; background:#0d1016; border:1px solid var(--border); border-radius:8px; }
+  .row { display:flex; gap:8px; } .row>* { flex:1; }
+  .drop { border:2px dashed var(--border); border-radius:12px; padding:24px; text-align:center; color:var(--muted); cursor:pointer; }
+  .drop.drag { border-color:var(--accent); color:var(--text); background:#11151c; }
+  button { background:var(--accent); color:#fff; border:0; padding:10px 14px; border-radius:9px; font-size:14px; cursor:pointer; font-weight:600; }
+  button.secondary { background:#262b35; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .grid3 button { background:#262b35; padding:9px 0; font-size:13px; }
+  .grid3 button.active { background:var(--accent); }
+  canvas { max-width:100%; max-height:58vh; background:#0d1016; border:1px solid var(--border); border-radius:12px; }
+  .thumbs { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .thumb { position:relative; width:60px; height:60px; border-radius:8px; overflow:hidden; border:2px solid transparent; cursor:pointer; background:#000; }
+  .thumb.active { border-color:var(--accent); }
+  .thumb img,.thumb video { width:100%; height:100%; object-fit:cover; }
+  .thumb .badge { position:absolute; bottom:2px; left:2px; background:#000a; border-radius:4px; padding:0 4px; font-size:10px; }
+  .thumb .del { position:absolute; top:2px; right:2px; background:#000a; border-radius:50%; width:16px; height:16px; line-height:15px; text-align:center; font-size:11px; }
+  .muted { color:var(--muted); font-size:12px; text-align:center; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .controls { display:flex; gap:8px; align-items:center; }
+  .controls button { padding:6px 12px; font-size:13px; }
+  .hint { font-size:11px; color:var(--muted); margin-top:4px; }
+</style>
+</head>
+<body>
+<header><span style="font-size:22px">💧</span><h1>Watermark Studio — водяные знаки на фото и видео</h1></header>
+<div class="wrap">
+  <div class="panel">
+    <div class="group">
+      <h3>1. Файлы (фото / видео)</h3>
+      <div class="drop" id="drop">Перетащи фото или видео<br/>или нажми, чтобы выбрать</div>
+      <input type="file" id="files" accept="image/*,video/*" multiple hidden />
+      <input type="file" id="folder" webkitdirectory directory multiple hidden />
+      <div class="row" style="margin-top:8px">
+        <button class="secondary" id="pickFiles">Выбрать файлы</button>
+        <button class="secondary" id="pickFolder">Выбрать папку</button>
+      </div>
+      <div class="thumbs" id="thumbs"></div>
+    </div>
+
+    <div class="group">
+      <h3>2. Тип знака</h3>
+      <div class="row">
+        <button id="modeText">Текст</button>
+        <button id="modeLogo" class="secondary">Картинка</button>
+      </div>
+      <div id="textOpts">
+        <label>Текст</label>
+        <input type="text" id="wmText" value="© Мой бренд" />
+        <div class="row">
+          <div><label>Шрифт</label>
+            <select id="font">
+              <option value="system-ui, sans-serif">Sans (системный)</option>
+              <option value="Georgia, serif">Serif</option>
+              <option value="'Courier New', monospace">Monospace</option>
+              <option value="Impact, sans-serif">Impact</option>
+            </select>
+          </div>
+          <div><label>Начертание</label>
+            <select id="weight"><option value="400">Обычный</option><option value="600">Полужирный</option><option value="800" selected>Жирный</option></select>
+          </div>
+        </div>
+        <label>Цвет текста</label>
+        <input type="color" id="wmColor" value="#ffffff" />
+        <div class="row">
+          <div><label>Обводка</label><select id="stroke"><option value="on">Вкл</option><option value="off">Выкл</option></select></div>
+          <div><label>Цвет обводки</label><input type="color" id="strokeColor" value="#000000" /></div>
+        </div>
+        <div class="row">
+          <div><label>Тень</label><select id="shadow"><option value="on">Вкл</option><option value="off">Выкл</option></select></div>
+          <div><label>Подложка</label><select id="plate"><option value="off">Выкл</option><option value="on">Вкл</option></select></div>
+        </div>
+      </div>
+      <div id="logoOpts" style="display:none">
+        <label>Файл логотипа (лучше PNG)</label>
+        <input type="file" id="logoFile" accept="image/*" />
+      </div>
+    </div>
+
+    <div class="group">
+      <h3>3. Геометрия и вид</h3>
+      <label>Прозрачность: <span id="opacityVal">42%</span></label>
+      <input type="range" id="opacity" min="5" max="100" value="42" />
+      <label>Размер (% ширины): <span id="sizeVal">18%</span></label>
+      <input type="range" id="size" min="3" max="80" value="18" />
+      <label>Поворот: <span id="rotateVal">0°</span></label>
+      <input type="range" id="rotate" min="-180" max="180" value="0" />
+      <label>Отступ от края: <span id="marginVal">4%</span></label>
+      <input type="range" id="margin" min="0" max="25" value="4" />
+      <label>Позиция</label>
+      <div class="grid3" id="posGrid">
+        <button data-pos="tl">↖</button><button data-pos="tc">↑</button><button data-pos="tr">↗</button>
+        <button data-pos="ml">←</button><button data-pos="mc">●</button><button data-pos="mr">→</button>
+        <button data-pos="bl">↙</button><button data-pos="bc">↓</button><button data-pos="br" class="active">↘</button>
+      </div>
+      <div class="row">
+        <div><label>Плиткой</label><select id="tile"><option value="off">Нет</option><option value="on">Да (по всему кадру)</option></select></div>
+        <div><label>Плотность плитки: <span id="tileGapVal">2.0×</span></label><input type="range" id="tileGap" min="12" max="40" value="20" /></div>
+      </div>
+      <label>Режим наложения (blend)</label>
+      <select id="blend">
+        <option value="source-over">Обычный</option>
+        <option value="multiply">Multiply (темнее)</option>
+        <option value="screen">Screen (светлее)</option>
+        <option value="overlay">Overlay</option>
+        <option value="difference">Difference</option>
+      </select>
+    </div>
+
+    <div class="group">
+      <h3>4. Сохранение</h3>
+      <label>Формат фото</label>
+      <select id="format"><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select>
+      <label>Качество: <span id="qualityVal">92%</span></label>
+      <input type="range" id="quality" min="50" max="100" value="92" />
+      <div class="actions">
+        <button id="downloadOne">Скачать фото</button>
+        <button id="downloadAll" class="secondary">Все фото (ZIP)</button>
+      </div>
+      <div class="actions">
+        <button id="exportVideo" class="secondary">Экспорт видео (WebM)</button>
+      </div>
+      <p class="hint" id="status"></p>
+    </div>
+  </div>
+
+  <div class="stage">
+    <canvas id="canvas"></canvas>
+    <div class="controls" id="videoControls" style="display:none">
+      <button id="playBtn">▶ Воспроизвести</button>
+      <span class="muted" id="timeLabel">0:00</span>
+    </div>
+    <p class="muted">Предпросмотр выбранного файла. Настройки применяются ко всем файлам.</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const state = { items: [], current: -1, mode:'text', pos:'br', logo:null };
+const $ = id => document.getElementById(id);
+const canvas = $('canvas'), ctx = canvas.getContext('2d');
+let rafId = null;
+
+function loadFiles(list) {
+  Array.from(list).forEach(file => {
+    const url = URL.createObjectURL(file);
+    if (file.type.startsWith('image/')) {
+      const img = new Image();
+      img.onload = () => { state.items.push({type:'image', el:img, name:file.name, w:img.naturalWidth, h:img.naturalHeight}); pick(state.items.length-1); };
+      img.src = url;
+    } else if (file.type.startsWith('video/')) {
+      const v = document.createElement('video');
+      v.src = url; v.muted = false; v.playsInline = true; v.preload = 'auto';
+      v.onloadedmetadata = () => { state.items.push({type:'video', el:v, name:file.name, w:v.videoWidth, h:v.videoHeight}); pick(state.items.length-1); };
+    }
+  });
+}
+$('drop').onclick = () => $('files').click();
+$('pickFiles').onclick = () => $('files').click();
+$('pickFolder').onclick = () => $('folder').click();
+$('files').onchange = e => loadFiles(e.target.files);
+$('folder').onchange = e => loadFiles(e.target.files);
+['dragover','dragenter'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('drag'); }));
+['dragleave','drop'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.remove('drag'); }));
+$('drop').addEventListener('drop', e => loadFiles(e.dataTransfer.files));
+
+function renderThumbs() {
+  const c = $('thumbs'); c.innerHTML = '';
+  state.items.forEach((it, i) => {
+    const d = document.createElement('div');
+    d.className = 'thumb' + (i === state.current ? ' active' : '');
+    const media = it.type === 'image' ? '<img src="'+it.el.src+'"/>' : '<video src="'+it.el.src+'"></video>';
+    d.innerHTML = media + '<span class="badge">'+(it.type==='video'?'▶':'IMG')+'</span><span class="del">×</span>';
+    d.onclick = () => pick(i);
+    d.querySelector('.del').onclick = (ev) => { ev.stopPropagation(); removeItem(i); };
+    c.appendChild(d);
+  });
+}
+function removeItem(i) {
+  state.items.splice(i,1);
+  if (state.current >= state.items.length) state.current = state.items.length-1;
+  renderThumbs(); setupCurrent();
+}
+function pick(i) { state.current = i; renderThumbs(); setupCurrent(); }
+function current() { return state.items[state.current]; }
+
+function setupCurrent() {
+  if (rafId) cancelAnimationFrame(rafId);
+  const it = current();
+  if (!it) { ctx.clearRect(0,0,canvas.width,canvas.height); $('videoControls').style.display='none'; return; }
+  if (it.type === 'video') {
+    $('videoControls').style.display = 'flex';
+    it.el.currentTime = 0; loopVideo();
+  } else {
+    $('videoControls').style.display = 'none';
+    drawFrame();
+  }
+}
+function loopVideo() {
+  drawFrame();
+  const it = current();
+  if (it && it.type === 'video') {
+    $('timeLabel').textContent = fmtTime(it.el.currentTime) + ' / ' + fmtTime(it.el.duration||0);
+    rafId = requestAnimationFrame(loopVideo);
+  }
+}
+function fmtTime(s){ s=Math.floor(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+
+$('playBtn').onclick = () => { const it=current(); if(!it||it.type!=='video')return; if(it.el.paused){it.el.play();$('playBtn').textContent='⏸ Пауза';}else{it.el.pause();$('playBtn').textContent='▶ Воспроизвести';} };
+
+$('modeText').onclick = () => setMode('text');
+$('modeLogo').onclick = () => setMode('logo');
+function setMode(m){ state.mode=m; $('textOpts').style.display=m==='text'?'block':'none'; $('logoOpts').style.display=m==='logo'?'block':'none'; $('modeText').className=m==='text'?'':'secondary'; $('modeLogo').className=m==='logo'?'':'secondary'; drawFrame(); }
+$('logoFile').onchange = e => { const f=e.target.files[0]; if(!f)return; const img=new Image(); img.onload=()=>{state.logo=img; drawFrame();}; img.src=URL.createObjectURL(f); };
+
+document.querySelectorAll('#posGrid button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#posGrid button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); state.pos=b.dataset.pos; drawFrame();
+});
+
+const bind = (id, valId, fmt) => { const el=$(id); el.addEventListener('input', ()=>{ if(valId) $(valId).textContent = fmt?fmt(el.value):el.value; drawFrame(); }); };
+bind('opacity','opacityVal',v=>v+'%'); bind('size','sizeVal',v=>v+'%'); bind('rotate','rotateVal',v=>v+'°');
+bind('margin','marginVal',v=>v+'%'); bind('quality','qualityVal',v=>v+'%'); bind('tileGap','tileGapVal',v=>(v/10).toFixed(1)+'×');
+['wmText','font','weight','wmColor','stroke','strokeColor','shadow','plate','tile','blend','format'].forEach(id => $(id).addEventListener('input', drawFrame));
+
+function buildStamp(baseW, baseH) {
+  const size = +$('size').value/100;
+  const stamp = document.createElement('canvas');
+  const s = stamp.getContext('2d');
+  if (state.mode === 'text') {
+    const text = $('wmText').value || ' ';
+    const fs = Math.max(10, baseW * size * 0.16);
+    const font = $('weight').value + ' ' + fs + 'px ' + $('font').value;
+    s.font = font; const m = s.measureText(text);
+    const padX = fs*0.4, padY = fs*0.3;
+    stamp.width = Math.ceil(m.width + padX*2);
+    stamp.height = Math.ceil(fs*1.3 + padY*2);
+    s.font = font; s.textBaseline = 'middle'; s.textAlign = 'center';
+    const cx = stamp.width/2, cy = stamp.height/2;
+    if ($('plate').value === 'on') { s.fillStyle='rgba(0,0,0,.35)'; const r=fs*0.25; roundRect(s,0,0,stamp.width,stamp.height,r); s.fill(); }
+    if ($('shadow').value === 'on') { s.shadowColor='rgba(0,0,0,.55)'; s.shadowBlur=fs*0.12; s.shadowOffsetY=fs*0.04; }
+    if ($('stroke').value === 'on') { s.lineWidth=Math.max(1,fs*0.06); s.strokeStyle=$('strokeColor').value; s.lineJoin='round'; s.strokeText(text,cx,cy); }
+    s.shadowColor='transparent'; s.fillStyle=$('wmColor').value; s.fillText(text,cx,cy);
+  } else {
+    if (!state.logo) return null;
+    const w = baseW * size; const ratio = state.logo.height/state.logo.width;
+    stamp.width = Math.max(1, Math.round(w)); stamp.height = Math.max(1, Math.round(w*ratio));
+    s.drawImage(state.logo, 0, 0, stamp.width, stamp.height);
+  }
+  return stamp;
+}
+function roundRect(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+
+function applyWatermark(c, baseW, baseH) {
+  const stamp = buildStamp(baseW, baseH); if (!stamp) return;
+  const sw = stamp.width, sh = stamp.height;
+  const rotate = +$('rotate').value * Math.PI/180;
+  const marginPx = (+$('margin').value/100) * Math.min(baseW, baseH);
+  c.save();
+  c.globalAlpha = +$('opacity').value/100;
+  c.globalCompositeOperation = $('blend').value;
+  if ($('tile').value === 'on') {
+    const gap = +$('tileGap').value/10;
+    const stepX = sw*gap, stepY = sh*gap;
+    c.translate(baseW/2, baseH/2); c.rotate(rotate); c.translate(-baseW, -baseH);
+    for (let yy=0; yy<baseH*2; yy+=stepY) for (let xx=0; xx<baseW*2; xx+=stepX) c.drawImage(stamp, xx, yy);
+    c.restore(); return;
+  }
+  let px, py, p = state.pos;
+  if (p[1]==='l') px=marginPx; else if (p[1]==='r') px=baseW-sw-marginPx; else px=(baseW-sw)/2;
+  if (p[0]==='t') py=marginPx; else if (p[0]==='b') py=baseH-sh-marginPx; else py=(baseH-sh)/2;
+  c.translate(px+sw/2, py+sh/2); c.rotate(rotate); c.drawImage(stamp, -sw/2, -sh/2);
+  c.restore();
+}
+
+function renderTo(target, it) {
+  const w = it.w, h = it.h;
+  target.width = w; target.height = h;
+  const c = target.getContext('2d');
+  c.drawImage(it.el, 0, 0, w, h);
+  applyWatermark(c, w, h);
+}
+function drawFrame() { const it=current(); if(!it)return; renderTo(canvas, it); }
+
+function outName(name, ext) { const d=name.lastIndexOf('.'); return (d>0?name.slice(0,d):name)+'_wm.'+ext; }
+function extOf() { const f=$('format').value; return f==='image/png'?'png':f==='image/webp'?'webp':'jpg'; }
+$('downloadOne').onclick = () => {
+  const it=current(); if(!it||it.type!=='image')return;
+  canvas.toBlob(b => dl(b, outName(it.name, extOf())), $('format').value, +$('quality').value/100);
+};
+$('downloadAll').onclick = async () => {
+  const imgs = state.items.filter(i=>i.type==='image'); if(!imgs.length){setStatus('Нет фото для экспорта');return;}
+  const zip = new JSZip(); const tmp=document.createElement('canvas');
+  for (let i=0;i<imgs.length;i++){ renderTo(tmp, imgs[i]); const b=await new Promise(r=>tmp.toBlob(r,$('format').value,+$('quality').value/100)); zip.file(outName(imgs[i].name, extOf()), b); setStatus('Фото '+(i+1)+'/'+imgs.length); }
+  const out = await zip.generateAsync({type:'blob'}); dl(out,'watermarked.zip'); setStatus('Готово ✔ '+imgs.length+' фото');
+};
+function dl(blob, name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click(); }
+function setStatus(t){ $('status').textContent=t; }
+
+$('exportVideo').onclick = async () => {
+  const it=current(); if(!it||it.type!=='video'){setStatus('Выбери видео для экспорта');return;}
+  if (rafId) cancelAnimationFrame(rafId);
+  const v=it.el; v.pause(); v.currentTime=0;
+  const out=document.createElement('canvas'); out.width=it.w; out.height=it.h; const oc=out.getContext('2d');
+  const fps=30; const stream=out.captureStream(fps);
+  try { const vs = v.captureStream ? v.captureStream() : (v.mozCaptureStream&&v.mozCaptureStream()); if(vs) vs.getAudioTracks().forEach(t=>stream.addTrack(t)); } catch(e){}
+  const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')?'video/webm;codecs=vp9,opus':'video/webm';
+  const rec=new MediaRecorder(stream,{mimeType:mime, videoBitsPerSecond:8000000}); const chunks=[];
+  rec.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
+  rec.onstop=()=>{ dl(new Blob(chunks,{type:'video/webm'}), outName(it.name,'webm')); setStatus('Готово ✔ видео сохранено'); loopVideo(); };
+  const renderLoop=()=>{ oc.drawImage(v,0,0,it.w,it.h); applyWatermark(oc,it.w,it.h); if(!v.ended&&!v.paused) requestAnimationFrame(renderLoop); };
+  v.onended=()=>{ if(rec.state!=='inactive') rec.stop(); };
+  setStatus('Запись видео… (идёт в реальном времени)');
+  rec.start(100); await v.play(); renderLoop();
+};
+
+const SETTINGS_IDS = ['wmText','font','weight','wmColor','stroke','strokeColor','shadow','plate','opacity','size','rotate','margin','tile','tileGap','blend','format','quality'];
+function saveSettings() {
+  const data = { mode: state.mode, pos: state.pos };
+  SETTINGS_IDS.forEach(id => data[id] = $(id).value);
+  localStorage.setItem('wm_settings', JSON.stringify(data));
+}
+function loadSettings() {
+  let data = {};
+  try { data = JSON.parse(localStorage.getItem('wm_settings') || '{}'); } catch(e) {}
+  SETTINGS_IDS.forEach(id => { if (data[id] !== undefined) $(id).value = data[id]; });
+  if (data.pos) { state.pos = data.pos; document.querySelectorAll('#posGrid button').forEach(b=>b.classList.toggle('active', b.dataset.pos===data.pos)); }
+  setMode(data.mode || 'text');
+  ['opacity','size','rotate','margin','quality','tileGap'].forEach(id => $(id).dispatchEvent(new Event('input')));
+}
+document.querySelectorAll('input,select').forEach(el => el.addEventListener('change', saveSettings));
+loadSettings();
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+</script>
+</body>
+</html>
